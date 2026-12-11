@@ -64,6 +64,25 @@ label{font-size:13px;color:var(--mut);display:grid;gap:4px}
 <section class="band" style="padding-top:0"><div id="idx"></div>
 <div class="links"><a href="https://www.dfm.ae" target="_blank" rel="noopener">Live DFM prices ↗</a><a href="https://www.adx.ae" target="_blank" rel="noopener">Live ADX prices ↗</a></div>
 </section>
+<style>
+.minis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.minis>div{height:230px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chips button{background:var(--soft);color:var(--ink);border:1.5px solid var(--hair);min-height:40px;padding:0 14px;font-size:15px}
+.chips button.on{background:var(--ink);color:var(--bg)}
+#lc{height:420px;margin-top:12px}
+@media(max-width:600px){.minis{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band sec" id="live">
+<h2>Live market</h2>
+<p class="mut" style="margin:6px 0 0">Free prices from TradingView, about 15 minutes delayed.</p>
+<div id="tape" style="margin-top:14px"></div>
+<div class="minis"><div id="m1"></div><div id="m2"></div></div>
+<h2 style="margin-top:30px;font-size:22px">Stock chart</h2>
+<p class="mut" style="margin:6px 0 0">Tap a stock, or search inside the chart. Add stocks to your portfolio as DFM:CODE or ADX:CODE to see them here.</p>
+<div class="chips" id="lk"></div>
+<div id="lc"></div>
+</section>
 <section class="band sec">
 <h2>DFM trend</h2>
 <p class="mut" style="margin:6px 0 0">Every close you save is added here.</p>
@@ -91,7 +110,7 @@ td .act{background:none;color:var(--ink);text-decoration:underline;padding:0 8px
 <p class="mut" style="margin:6px 0 0">Leave shares empty to just watch a stock. Saved on this phone.</p>
 <div class="tiles" id="tiles"></div>
 <form class="form" id="f" autocomplete="off">
-<label>Ticker<input id="t" placeholder="EMAAR" required></label>
+<label>Ticker<input id="t" placeholder="DFM:EMAAR" required></label>
 <label>Shares<input id="sh" type="number" step="1" min="0" inputmode="numeric"></label>
 <label>Avg cost<input id="c" type="number" step="0.001" min="0" inputmode="decimal"></label>
 <label>Price now<input id="p" type="number" step="0.001" min="0" inputmode="decimal" required></label>
@@ -205,18 +224,18 @@ $('tiles').innerHTML=`<div class="tile"><b>${f2(val)}</b><span>Portfolio value, 
 }
 $('f').addEventListener('submit',e=>{
 e.preventDefault();
-const t=$('t').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g,'').slice(0,20),p=N($('p').value);
+const t=$('t').value.trim().toUpperCase().replace(/[^A-Z0-9.:\-]/g,'').slice(0,20),p=N($('p').value);
 if(!t||!(p>0))return;
 const num=id=>{const v=N($(id).value);return v>0?v:null};
 const row={t,sh:num('sh'),c:num('c'),p,g:num('g'),s:num('s')};
 const i=S.hold.findIndex(h=>h.t===t);if(i>=0)S.hold[i]=row;else S.hold.push(row);
-save();renderH();e.target.reset();$('t').focus();
+save();renderH();liveSync();e.target.reset();$('t').focus();
 });
 $('hb').addEventListener('click',e=>{
 const ed=e.target.closest('[data-e]'),dl=e.target.closest('[data-d]');
 if(ed){const h=S.hold.find(x=>x.t===ed.dataset.e);if(!h)return;
 ['t','sh','c','p','g','s'].forEach(k=>$(k).value=h[k]??'');$('f').scrollIntoView({block:'center'});$('p').focus()}
-if(dl){S.hold=S.hold.filter(h=>h.t!==dl.dataset.d);save();renderH()}
+if(dl){S.hold=S.hold.filter(h=>h.t!==dl.dataset.d);save();renderH();liveSync()}
 });
 async function copy(txt,el,ok){
 try{await navigator.clipboard.writeText(txt);el.textContent=ok}
@@ -240,7 +259,27 @@ if(r.style.display!=='block'){r.style.display='block';r.focus();$('bm').textCont
 try{const d=JSON.parse(r.value);if(!Array.isArray(d.hist)||!Array.isArray(d.hold))throw 0;S=d;save();renderMarket();renderH();r.value='';r.style.display='none';$('bm').textContent='Restored.'}
 catch(e){$('bm').textContent="That doesn't look like a backup from this app."}
 };
-renderMarket();renderH();
+const TH=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+const KN={EMAAR:'DFM:EMAAR',EMIRATESNBD:'DFM:EMIRATESNBD',DIB:'DFM:DIB',DEWA:'DFM:DEWA',SALIK:'DFM:SALIK',EMAARDEV:'DFM:EMAARDEV',DU:'DFM:DU',PARKIN:'DFM:PARKIN',FAB:'ADX:FAB',ALDAR:'ADX:ALDAR',ADCB:'ADX:ADCB',ADIB:'ADX:ADIB',IHC:'ADX:IHC',EAND:'ADX:EAND',ADNOCGAS:'ADX:ADNOCGAS',TAQA:'ADX:TAQA',ADNOCDRILL:'ADX:ADNOCDRILL',ALPHADHABI:'ADX:ALPHADHABI'};
+const tvSym=t=>t.includes(':')?t:(KN[t]||null);
+function tv(el,name,cfg){el.innerHTML='';const c=document.createElement('div');c.className='tradingview-widget-container';c.style.height='100%';const w=document.createElement('div');w.className='tradingview-widget-container__widget';w.style.height='100%';c.appendChild(w);const sc=document.createElement('script');sc.src='https://s3.tradingview.com/external-embedding/embed-widget-'+name+'.js';sc.async=true;sc.innerHTML=JSON.stringify(cfg);c.appendChild(sc);el.appendChild(c)}
+const mySyms=()=>{const a=[];S.hold.forEach(h=>{const x=tvSym(h.t);if(x&&!a.includes(x))a.push(x)});return a};
+function liveTape(){
+const base=['DFM:EMAAR','DFM:EMIRATESNBD','ADX:FAB','ADX:ALDAR','ADX:IHC','ADX:ADNOCGAS'];
+const list=[...new Set([...mySyms(),...base])].slice(0,14);
+tv($('tape'),'ticker-tape',{symbols:[{proName:'DFM:DFMGI',title:'DFM Index'},{proName:'ADX:FADGI',title:'ADX Index'},...list.map(p=>({proName:p,title:p.split(':')[1]}))],showSymbolLogo:true,isTransparent:true,displayMode:'adaptive',colorTheme:TH,locale:'en'});
+}
+const mini=(el,sym)=>tv(el,'mini-symbol-overview',{symbol:sym,width:'100%',height:'100%',locale:'en',dateRange:'1M',colorTheme:TH,isTransparent:true,autosize:true});
+mini($('m1'),'DFM:DFMGI');mini($('m2'),'ADX:FADGI');
+let cur='';
+function chart(sym){cur=sym;tv($('lc'),'advanced-chart',{autosize:true,symbol:sym,interval:'D',timezone:'Asia/Dubai',theme:TH,style:'1',locale:'en',allow_symbol_change:true,hide_side_toolbar:true,calendar:false});
+[...$('lk').children].forEach(b=>b.classList.toggle('on',b.dataset.s===sym))}
+function chips(){const list=[...new Set([...mySyms(),'DFM:EMAAR','DFM:EMIRATESNBD','ADX:FAB','ADX:ALDAR'])].slice(0,12);
+$('lk').innerHTML=list.map(p=>`<button type="button" data-s="${esc(p)}" class="${p===cur?'on':''}">${esc(p.split(':')[1])}</button>`).join('')}
+$('lk').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)chart(b.dataset.s)});
+let tapeKey='';
+const liveSync=()=>{const k=mySyms().join(',');chips();if(k!==tapeKey){tapeKey=k;liveTape()}};
+renderMarket();renderH();liveSync();chart(mySyms()[0]||'DFM:EMAAR');
 }
 </script>
 </body>
